@@ -1,0 +1,40 @@
+name: Release lab
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked pytest -q
+      - run: uv run --locked python -m release_lab.train
+      - run: cp artifacts/evaluation.json artifacts/passed-evaluation.json
+      - name: Verify a failed gate does not promote
+        run: |
+          before=$(sha256sum artifacts/model.joblib)
+          if uv run --locked python -m release_lab.train --min-auc 1.1; then exit 1; fi
+          test "$before" = "$(sha256sum artifacts/model.joblib)"
+          python -c 'import json; assert not json.load(open("artifacts/evaluation.json"))["gate"]["passed"]'
+      - name: Verify shifted drift demo
+        run: |
+          uv run --locked python -m release_lab.drift --shift 1.5
+          python -c 'import json; r=json.load(open("artifacts/drift.json")); assert r["alert"] and r["features"][0]["alert"]'
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-reports
+          path: |
+            artifacts/passed-evaluation.json
+            artifacts/evaluation.json
+            artifacts/drift.json
+      - name: Container smoke test
+        run: |
+          docker build -t model-release-lab .
+          docker run -d --name lab -p 8000:8000 model-release-lab
+          for i in $(seq 1 30); do curl -fsS http://localhost:8000/health && exit 0; sleep 1; done
+          docker logs lab
+          exit 1

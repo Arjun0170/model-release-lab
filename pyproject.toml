@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "model-release-lab"
+version = "0.1.0"
+description = "An offline, reproducible model release and monitoring lab"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24,<3", "scikit-learn>=1.3,<2", "joblib>=1.3,<2", "fastapi>=0.110,<1", "uvicorn>=0.27,<1", "pydantic>=2,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "httpx>=0.27,<1"]
+
+[tool.setuptools.packages.find]
+include = ["release_lab*"]
